@@ -1,0 +1,26 @@
+name: evidence
+on: {push: {branches: ['ev-*']}}
+jobs:
+  nx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: {target: [lint, tidy]}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, filter: "tree:0"}
+      - run: git remote add up https://github.com/zitadel/zitadel && git fetch -q --filter=tree:0 up main && git update-ref refs/remotes/origin/main up/main
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - uses: pnpm/action-setup@v4
+        with: {run_install: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: pnpm}
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.target != 'tidy'
+        env: {NX_DAEMON: 'false'}
+        run: pnpm nx run @zitadel/api:${{ matrix.target }}
+      - if: matrix.target == 'tidy'
+        env: {NX_DAEMON: 'false'}
+        run: pnpm nx run @zitadel/api:generate && go mod tidy && git diff --exit-code go.mod go.sum
